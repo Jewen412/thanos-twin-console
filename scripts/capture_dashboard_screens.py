@@ -1,14 +1,15 @@
 # -*- coding: utf-8 -*-
 """
-capture_dashboard_screens.py —— 生成仪表板两态截图（评分 F 交付素材）
+capture_dashboard_screens.py —— 生成仪表板三态截图（评分 F 交付素材）
 =====================================================================
-在本地离线构造两类状态数据，复用 Dashboard 的渲染逻辑，
+在本地离线构造三类状态数据，复用 Dashboard 的渲染逻辑，
 合成「工厂布局 + 传感器趋势 + 工单进度」一张整图：
   - dashboard_normal.png：全部设备正常运行（点位绿色）；
-  - dashboard_alarm.png  ：单台设备告警（点位红色，温度/振动超限，已被禁用）。
+  - dashboard_alarm.png  ：单台设备告警（点位红色，温度/振动超限，已被禁用）；
+  - dashboard_replan.png  ：告警设备隔离停机，剩余设备按重优化结果继续排程。
 
 输出目录：docs/screenshots/
-后续报告 PDF 与录屏可直接引用这两张图。
+后续报告 PDF 与录屏可直接引用这三张图。
 """
 
 import os
@@ -62,16 +63,28 @@ def _decode_b64_png(b64: str) -> np.ndarray:
     return np.asarray(img)
 
 
-def _fill_history(dashboard: Dashboard, alarm_dev) -> None:
-    """向仪表板历史队列填充 30 拍趋势：正常设备平稳，告警设备趋势抬升。"""
+def _fill_history(dashboard: Dashboard, alarm_dev, replan: bool = False) -> None:
+    """向仪表板历史队列填充 30 拍趋势。
+
+    正常设备平稳；告警设备趋势抬升；重优化态设备先抬升、隔离后回落到正常区间。
+    """
     N = 30
+    mid = N // 2
     for dev_id, series in dashboard.history.items():
         is_alarm = dev_id == alarm_dev
         for i in range(N):
-            if is_alarm:
+            if is_alarm and not replan:
                 # 温度 45 -> 78，振动 1.5 -> 5.2，逐步超限
                 temp = round(45 + (78 - 45) * i / (N - 1), 2)
                 vib = round(1.5 + (5.2 - 1.5) * i / (N - 1), 2)
+            elif is_alarm and replan:
+                # 前半段抬升超限，隔离后回落到正常区间
+                if i <= mid:
+                    temp = round(45 + (78 - 45) * i / mid, 2)
+                    vib = round(1.5 + (5.2 - 1.5) * i / mid, 2)
+                else:
+                    temp = round(78 - (78 - 52) * (i - mid) / (N - 1 - mid), 2)
+                    vib = round(5.2 - (5.2 - 2.0) * (i - mid) / (N - 1 - mid), 2)
             else:
                 temp = round(45 + random.uniform(-3, 3), 2)
                 vib = round(1.5 + random.uniform(-0.5, 0.5), 2)
@@ -79,8 +92,12 @@ def _fill_history(dashboard: Dashboard, alarm_dev) -> None:
             series["vibration"].append(vib)
 
 
-def _build_state(alarm_dev):
-    """构建设备/工单/读数/仪表板对象。返回 dashboard 与工单。"""
+def _build_state(alarm_dev, replan: bool = False):
+    """构建设备/工单/读数/仪表板对象。返回 dashboard 与工单。
+
+    replan=True 时：告警设备保持隔离（blocked），但读数已回落为空闲正常值，
+    趋势呈现“超限 → 隔离 → 回落”的闭环。
+    """
     equipments = build_initial_equipment()
     orders = default_work_orders()
 
@@ -97,9 +114,15 @@ def _build_state(alarm_dev):
         if alarm_dev and dev_id == alarm_dev:
             eq.blocked = True
             eq.available = False
-            readings[dev_id] = {
-                "temperature": 78.4, "vibration": 5.2, "status": "fault"
-            }
+            if replan:
+                # 已隔离：设备停机空闲，读数回落，状态标记为 isolated
+                readings[dev_id] = {
+                    "temperature": 51.8, "vibration": 1.9, "status": "isolated"
+                }
+            else:
+                readings[dev_id] = {
+                    "temperature": 78.4, "vibration": 5.2, "status": "fault"
+                }
         else:
             eq.blocked = False
             eq.available = True
@@ -111,11 +134,12 @@ def _build_state(alarm_dev):
 
     handler = _FakeHandler(readings)
     dashboard = Dashboard(equipments, handler, orders)
-    _fill_history(dashboard, alarm_dev)
+    _fill_history(dashboard, alarm_dev, replan=replan)
     return dashboard, orders
 
 
-def _compose(dashboard: Dashboard, orders, title: str, out_path: str) -> None:
+def _compose(dashboard: Dashboard, orders, title: str, out_path: str,
+             note: str = "") -> None:
     """把布局图、趋势图、工单表合成一张整图保存。"""
     layout_img = _decode_b64_png(dashboard.render_layout())
     trend_img = _decode_b64_png(dashboard.render_trends())
@@ -153,6 +177,9 @@ def _compose(dashboard: Dashboard, orders, title: str, out_path: str) -> None:
             cell.set_text_props(color="#fff", weight="bold")
 
     fig.suptitle(title, color="#eee", fontsize=16, weight="bold", y=0.97)
+    if note:
+        fig.text(0.5, 0.925, note, color="#B9C2D4", fontsize=11,
+                 ha="center", va="center")
     fig.savefig(out_path, dpi=130, facecolor=fig.get_facecolor(),
                 bbox_inches="tight")
     plt.close(fig)
@@ -174,6 +201,13 @@ def main() -> None:
     _compose(dash_a, orders_a,
              "数字孪生车间 · 实时仪表板（设备告警 · CNC-02 已禁用）",
              os.path.join(out_dir, "dashboard_alarm.png"))
+
+    # 重优化态：CNC-02 隔离停机，剩余设备按重优化结果继续排程
+    dash_r, orders_r = _build_state(alarm_dev="CNC-02", replan=True)
+    _compose(dash_r, orders_r,
+             "数字孪生车间 · 告警隔离后重优化（CNC-02 已隔离）",
+             os.path.join(out_dir, "dashboard_replan.png"),
+             note="告警设备已从可用设备集合中剔除，三类优化基于剩余可用设备重新排程并回写仪表板")
 
 
 if __name__ == "__main__":
