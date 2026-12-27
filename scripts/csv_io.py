@@ -97,3 +97,12 @@ def append_replan_event(event: dict) -> None:
 
 def read_replan_log() -> list:
     return _read_csv(config.REPLAN_LOG_CSV)
+
+
+def reset_logs() -> None:
+    """清空历史传感器日志与告警日志，仅保留表头（启动时调用）。"""
+    for path, header in ((config.SENSOR_LOG_CSV, HEADERS["sensor_log"]),
+                          (config.REPLAN_LOG_CSV, HEADERS["replan_log"])):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", newline="", encoding="utf-8-sig") as f:
+            csv.writer(f).writerow(header)

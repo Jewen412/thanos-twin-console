@@ -28,14 +28,27 @@ class WorkOrder:
     product_name: str
     priority: int = 0                     # 数值越小越优先（优化后重排）
     steps: List[ProcessStep] = field(default_factory=list)
-    progress: float = 0.0                 # 0~1 完成度
+    completed_steps: int = 0              # 已完成工序数（驱动进度）
     status: str = "pending"               # pending / running / done / blocked
+
+    @property
+    def progress(self) -> float:
+        """完成度 0~1，按已完成工序数 / 总工序数计算。"""
+        if not self.steps:
+            return 0.0
+        return round(min(self.completed_steps / len(self.steps), 1.0), 2)
 
     def add_step(self, operation: str, process_time: float) -> None:
         self.steps.append(
             ProcessStep(seq=len(self.steps) + 1, operation=operation,
                         process_time=process_time)
         )
+
+    def advance_step(self) -> None:
+        """推进一道工序；全部完成后置为 done。"""
+        if self.completed_steps < len(self.steps):
+            self.completed_steps += 1
+        self.status = "done" if self.completed_steps >= len(self.steps) else "running"
 
 
 @dataclass
