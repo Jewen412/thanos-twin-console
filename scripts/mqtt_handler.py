@@ -35,8 +35,14 @@ class MqttHandler:
         import paho.mqtt.client as mqtt
         self._client = mqtt.Client()
         self._client.on_message = self._on_message_cb
-        self._client.connect(config.MQTT_HOST, config.MQTT_PORT,
-                             config.MQTT_KEEPALIVE)
+        try:
+            self._client.connect(config.MQTT_HOST, config.MQTT_PORT,
+                                 config.MQTT_KEEPALIVE)
+        except OSError as exc:
+            print(f"[mqtt_handler] 连接 broker 失败（{config.MQTT_HOST}:"
+                  f"{config.MQTT_PORT}）：{exc}，请确认 broker 已启动或切回离线模式")
+            self._client = None
+            return
         for dev_id, eq in self.equipments.items():
             for signal in eq.sensors:
                 topic = config.TOPIC_TEMPLATE.format(
@@ -45,9 +51,20 @@ class MqttHandler:
         self._client.loop_start()
 
     # --- 统一消息入口（本地回调 / 真实 broker 回调都走这里）-------------
+    @staticmethod
+    def _to_number(value):
+        """温度/振动转为 float；转换失败或状态类信号原样保留。"""
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return value
+
     def handle_message(self, device_id: str, signal: str, value,
                        topic: str) -> None:
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        # 数值类信号统一转 float，保证 monitor 阈值判断在线/离线一致
+        if signal in ("temperature", "vibration"):
+            value = self._to_number(value)
         with self._lock:
             self.latest.setdefault(device_id, {})[signal] = value
             # 同步到设备对象

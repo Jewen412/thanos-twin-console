@@ -22,12 +22,15 @@ class Monitor:
         self.equipments = equipments
         self.handler = handler          # MqttHandler，读取 latest 实时读数
         self.active_alarms: Dict[str, List[str]] = {}  # device_id -> [alarm_type]
+        # 防抖计数：连续越限 / 连续正常节拍数
+        self._breach_count: Dict[str, int] = {}
+        self._healthy_count: Dict[str, int] = {}
 
     def _now(self) -> str:
         return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     def check_once(self) -> List[dict]:
-        """检测一轮，返回本轮新产生的告警事件。"""
+        """检测一轮，返回本轮新产生的告警事件（仅状态跳变时记录）。"""
         latest = self.handler.get_latest()
         new_events: List[dict] = []
 
@@ -49,23 +52,34 @@ class Monitor:
                 alarms.append("fault")
 
             if alarms:
-                eq.blocked = True
-                eq.available = False       # 重优化时禁用该设备
-                self.active_alarms[dev_id] = alarms
-                for atype in alarms:
-                    detail = self._detail(atype, readings)
-                    event = {
-                        "event_time": self._now(), "device_id": dev_id,
-                        "alarm_type": atype, "detail": detail, "action": "disabled",
-                    }
-                    csv_io.append_replan_event(event)
-                    new_events.append(event)
+                self._breach_count[dev_id] = self._breach_count.get(dev_id, 0) + 1
+                self._healthy_count[dev_id] = 0
+                # 连续越限达到阈值才真正隔离（防抖，避免单拍尖峰误触发）
+                if not eq.blocked and \
+                        self._breach_count[dev_id] >= config.ALARM_BREACH_TICKS:
+                    eq.blocked = True
+                    eq.available = False       # 重优化时禁用该设备
+                    self.active_alarms[dev_id] = alarms
+                    for atype in alarms:
+                        detail = self._detail(atype, readings)
+                        event = {
+                            "event_time": self._now(), "device_id": dev_id,
+                            "alarm_type": atype, "detail": detail,
+                            "action": "disabled",
+                        }
+                        csv_io.append_replan_event(event)
+                        new_events.append(event)
             else:
-                # 恢复正常（若之前被隔离）
-                if eq.blocked:
+                self._healthy_count[dev_id] = self._healthy_count.get(dev_id, 0) + 1
+                self._breach_count[dev_id] = 0
+                # 连续正常达到阈值才解除隔离
+                if eq.blocked and \
+                        self._healthy_count[dev_id] >= config.ALARM_RECOVER_TICKS:
                     eq.blocked = False
                     eq.available = True
                     self.active_alarms.pop(dev_id, None)
+                    self._breach_count.pop(dev_id, None)
+                    self._healthy_count.pop(dev_id, None)
                     csv_io.append_replan_event({
                         "event_time": self._now(), "device_id": dev_id,
                         "alarm_type": "recovered", "detail": "指标恢复正常",

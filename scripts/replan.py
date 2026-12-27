@@ -52,6 +52,16 @@ def replan(orders: List[WorkOrder],
             "action": "replanned",
         })
 
+    # 5) 兜底：某类优化在当前可用设备下无解时，记录警告并保留原排程
+    for label, res in (("工艺路径", proc_res), ("加工优先级", pri_res),
+                       ("出入库次序", wh_res)):
+        if res["astar"] is None:
+            csv_io.append_replan_event({
+                "event_time": now, "device_id": "-", "alarm_type": "warn",
+                "detail": f"{label} 在当前可用设备集合下未找到可行解，保留原排程",
+                "action": "fallback",
+            })
+
     return {
         "blocked_devices": blocked,
         "process": proc_res["comparison"],

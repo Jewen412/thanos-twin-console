@@ -37,9 +37,14 @@ class MqttSimulator:
     def _connect_broker(self) -> None:
         import paho.mqtt.client as mqtt
         self._client = mqtt.Client()
-        self._client.connect(config.MQTT_HOST, config.MQTT_PORT,
-                             config.MQTT_KEEPALIVE)
-        self._client.loop_start()
+        try:
+            self._client.connect(config.MQTT_HOST, config.MQTT_PORT,
+                                 config.MQTT_KEEPALIVE)
+            self._client.loop_start()
+        except OSError as exc:
+            print(f"[mqtt_simulator] 连接 broker 失败（{config.MQTT_HOST}:"
+                  f"{config.MQTT_PORT}）：{exc}")
+            self._client = None
 
     # --- 数据生成 -------------------------------------------------------
     def _gen_reading(self, dev_id: str, signal: str) -> str:
@@ -74,7 +79,7 @@ class MqttSimulator:
                 if config.USE_LOCAL_MOCK:
                     if self.on_message:
                         self.on_message(dev_id, signal, value, topic)
-                else:
+                elif self._client is not None:
                     self._client.publish(topic, str(payload))
 
                 records.append({"timestamp": now, "device_id": dev_id,
