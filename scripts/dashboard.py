@@ -65,6 +65,39 @@ class Dashboard:
         plt.close(fig)
         return base64.b64encode(buf.getvalue()).decode("utf-8")
 
+    def render_layout(self) -> str:
+        """2D 车间布局图：按工位坐标散点，正常绿/告警红，返回 base64 PNG。"""
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        import base64, io
+
+        markers = {"cnc": "s", "cmm": "D", "raw_buffer": "^",
+                   "finished_belt": "v", "warehouse": "P"}
+        fig, ax = plt.subplots(figsize=(7, 6))
+        for dev_id, eq in self.equipments.items():
+            color = "#d9534f" if eq.blocked else "#5cb85c"
+            ax.scatter(eq.x, eq.y, s=340, c=color,
+                       marker=markers.get(eq.kind, "o"),
+                       edgecolors="#222222", zorder=3)
+            ax.annotate(dev_id, (eq.x, eq.y), textcoords="offset points",
+                        xytext=(0, 11), ha="center", color="#eee", fontsize=9)
+        ax.set_title("Workshop Layout", color="#eee")
+        ax.set_facecolor("#2b2b2b")
+        fig.patch.set_facecolor("#1e1e1e")
+        ax.tick_params(colors="#aaa")
+        for spine in ax.spines.values():
+            spine.set_color("#555555")
+        ax.grid(True, color="#333333")
+        ax.set_xlim(0, 60)
+        ax.set_ylim(0, 48)
+
+        buf = io.BytesIO()
+        fig.savefig(buf, format="png", dpi=110,
+                    facecolor=fig.get_facecolor())
+        plt.close(fig)
+        return base64.b64encode(buf.getvalue()).decode("utf-8")
+
     # --- Flask Web 服务 -------------------------------------------------
     def _build_app(self):
         from flask import Flask, jsonify, render_template_string
@@ -87,8 +120,10 @@ class Dashboard:
                  "blocked": eq.blocked, "readings": latest.get(d, {})}
                 for d, eq in self.equipments.items()
             ]
+            alarms = [d["id"] for d in devices if d["blocked"]]
             return jsonify({
                 "devices": devices,
+                "alarms": alarms,
                 "orders": [{"id": o.order_id, "name": o.product_name,
                             "progress": round(o.progress, 2)}
                            for o in self.orders],
@@ -148,6 +183,7 @@ HTML_PAGE = """
   <div class="card"><h3>传感器趋势</h3><img id="trend"/></div>
   <div class="card"><h3>工单进度</h3><table id="orders">
     <tr><th>工单号</th><th>产品</th><th>进度</th></tr></table></div>
+  <div class="card"><h3>当前告警设备</h3><div id="alarms" style="font-size:14px">—</div></div>
 </div>
 
 <script type="module">
@@ -254,7 +290,11 @@ async function refresh() {
   document.getElementById('trend').src = 'data:image/png;base64,' + s.trend_img;
   document.getElementById('orders').innerHTML =
     '<tr><th>工单号</th><th>产品</th><th>进度</th></tr>' +
-    s.orders.map(o => `<tr><td>${o.id}</td><td>${o.name}</td><td>${o.progress}</td></tr>`).join('');
+    s.orders.map(o => `<tr><td>${o.id}</td><td>${o.name}</td><td>${(o.progress*100).toFixed(0)}%</td></tr>`).join('');
+  document.getElementById('alarms').textContent =
+    s.alarms.length ? s.alarms.join('、') : '无';
+  document.getElementById('alarms').style.color =
+    s.alarms.length ? '#d9534f' : '#5cb85c';
 }
 refresh();
 setInterval(refresh, 1500);
