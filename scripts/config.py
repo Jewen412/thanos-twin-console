@@ -54,25 +54,11 @@ SIGNAL_STATUS = "status"
 
 # ----------------------------------------------------------------------
 # 告警阈值（评分 E：检测告警并识别受影响设备）
-# 三级：NORMAL < WARNING < ALARM
 # ----------------------------------------------------------------------
-TEMP_WARN_THRESHOLD = 70.0      # 温度预警阈值（℃）
-TEMP_HIGH_THRESHOLD = 75.0     # 温度超限（告警）阈值（℃）
-VIBRATION_WARN_THRESHOLD = 4.5 # 振动预警阈值（mm/s）
-VIBRATION_HIGH_THRESHOLD = 7.0 # 振动超限（告警）阈值（mm/s）
+TEMP_HIGH_THRESHOLD = 75.0     # 温度超限阈值（℃）
+VIBRATION_HIGH_THRESHOLD = 4.5 # 振动超限阈值（mm/s）
 FAULT_STATUS = "fault"          # 故障状态标记
 HEALTHY_STATUS = "running"
-
-# ----------------------------------------------------------------------
-# 车间场地与路径规划参数（Dijkstra 场内导航，单位 mm）
-# ----------------------------------------------------------------------
-FLOOR_X_MIN, FLOOR_X_MAX = 0.0, 7000.0
-FLOOR_Y_MIN, FLOOR_Y_MAX = 0.0, 6000.0
-GRID_RESOLUTION = 50.0         # 栅格分辨率（mm/格）
-DEFAULT_CLEARANCE = 60.0       # 障碍物安全间隙（mm）
-DEFAULT_SAFETY_FACTOR = 0.92    # 可达安全系数
-RESOLUTIONS = [25.0, 50.0, 100.0]
-CLEARANCES = [60.0, 80.0, 100.0]
 
 # ----------------------------------------------------------------------
 # 初始设备 / 工位清单（4 CNC + 1 CMM + 1 原料缓冲 + 1 成品输送）
