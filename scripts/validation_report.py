@@ -65,6 +65,23 @@ def run_validation() -> str:
         check(f"{label}.csv 已生成", os.path.exists(path) and
               os.path.getsize(path) > 0)
 
+    # 4.1) 工厂数据与运行日志落盘校验（日志表头存在即可，读数在主流程中产生）
+    check("factory_data.json 已生成",
+          os.path.exists(config.FACTORY_DATA_JSON) and
+          os.path.getsize(config.FACTORY_DATA_JSON) > 0)
+    check("sensor_log.csv 已建立", os.path.exists(config.SENSOR_LOG_CSV))
+    check("replan_log.csv 已建立", os.path.exists(config.REPLAN_LOG_CSV))
+
+    # 4.2) 三份优化 CSV 表头与约定列名一致
+    header_checks = [
+        ("process_plan", csv_io.read_process_plan(), csv_io.HEADERS["process_plan"]),
+        ("schedule", csv_io.read_schedule(), csv_io.HEADERS["schedule"]),
+        ("warehouse", csv_io.read_warehouse_sequence(), csv_io.HEADERS["warehouse"]),
+    ]
+    for label, rows, headers in header_checks:
+        check(f"{label}.csv 表头正确",
+              bool(rows) and list(rows[0].keys()) == headers)
+
     # 5) 汇总
     lines.append("")
     lines.append(f"验证合计：{passed}/{total} 项通过")

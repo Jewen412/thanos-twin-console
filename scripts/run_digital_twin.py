@@ -13,6 +13,7 @@ run_digital_twin.py —— 系统集成入口（评分 G）
 运行：python scripts/run_digital_twin.py
 """
 
+import os
 import time
 import threading
 import sys
@@ -36,8 +37,18 @@ def main() -> None:
     print(" 数字孪生车间数字孪生系统 启动中 ...")
     print("=" * 60)
 
-    # 1) 工厂数据提取
-    factory = dxf_extract.extract_factory_data()
+    # 启动时清空历史传感器/告警日志，避免跨运行残留
+    if config.CLEAR_LOGS_ON_START:
+        csv_io.reset_logs()
+        print("[0/5] 历史日志已清空")
+
+    # 1) 工厂数据提取（在 config/ 与 data/ 下查找真实布局 DXF）
+    dxf_candidates = [
+        os.path.join(config.CONFIG_DIR, "factory_layout.dxf"),
+        os.path.join(config.DATA_DIR, "factory_layout.dxf"),
+    ]
+    dxf_path = next((p for p in dxf_candidates if os.path.exists(p)), None)
+    factory = dxf_extract.extract_factory_data(dxf_path)
     dxf_extract.save_factory_data(factory)
     print(f"[1/5] 工厂数据提取完成：{factory['meta']['device_count']} 台设备")
 
@@ -49,6 +60,7 @@ def main() -> None:
     csv_io.write_process_plan(process_optimize.export_csv(orders))
     pri = priority_optimize.optimize_priority(orders)
     csv_io.write_schedule(priority_optimize.export_csv(pri["ranked"]))
+    orders[:] = pri["ranked"]   # 按优先级队首重排，进度推进队首优先
     wh = warehouse_optimize.optimize_warehouse(orders, equipments)
     csv_io.write_warehouse_sequence(warehouse_optimize.export_csv(wh["sequence"]))
     print("[2/5] 初始工艺路径 / 优先级 / 出入库优化完成，CSV 已导出")
@@ -64,11 +76,19 @@ def main() -> None:
     stop_event = threading.Event()
 
     def monitor_loop():
+        tick = 0
         while not stop_event.is_set():
             alarms = monitor.check_once()
             if alarms:
                 print(f"[4/5] 检测到告警：{[a['device_id'] for a in alarms]}，触发重优化")
                 replan(orders, equipments, reason=alarms[0]["alarm_type"])
+            # 每两拍推进一道未完成工序（队首优先），进度曲线平缓可见
+            tick += 1
+            if tick % 2 == 0:
+                for wo in orders:
+                    if wo.completed_steps < len(wo.steps):
+                        wo.advance_step()
+                        break
             time.sleep(config.SIMULATION_TICK_SEC)
 
     monitor_thread = threading.Thread(target=monitor_loop, daemon=True)
