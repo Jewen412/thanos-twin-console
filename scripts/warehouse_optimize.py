@@ -77,11 +77,9 @@ def optimize_warehouse(orders: List[WorkOrder],
     result = astar_search(start, neighbors, is_goal, heuristic,
                           max_explore=max(config.ASTAR_MAX_EXPLORE, 50000))
 
-    # 贪心基线：朴素贪心——不区分工单配对、不做前置约束优化，
-    # 按"先入库后出库"的保守顺序堆叠，同口径加权完工时间。
-    # 该顺序把高权重 OUT 延后，完工时间代价高于遵守配对约束、OUT 靠前的 A* 解。
-    baseline_order = [t for t in tasks if t[0] == "IN"] + \
-                     [t for t in tasks if t[0] == "OUT"]
+    # 贪心基线：朴素贪心——按工单原始顺序，同一工单先 OUT 后 IN，
+    # 不做全局加权排序；与 A* 同口径计算加权完工时间。
+    baseline_order = tasks
     baseline_cost = 0.0
     for i, (d, _, _) in enumerate(baseline_order):
         weight = 1.2 if d == "OUT" else 1.0

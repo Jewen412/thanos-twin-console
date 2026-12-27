@@ -136,7 +136,12 @@ def extract_factory_data(dxf_path: str = None) -> Dict:
     if dxf_path and os.path.exists(dxf_path):
         try:
             stations = extract_from_dxf(dxf_path)
-            source = os.path.basename(dxf_path)
+            if stations:
+                source = os.path.basename(dxf_path)
+            else:
+                # 图纸能打开但未识别到工位：回退内置样例布局
+                print("[dxf_extract] 图纸未识别到工位，回退内置样例布局")
+                stations = _fallback_stations()
         except Exception as exc:  # 解析失败回退兜底
             print(f"[dxf_extract] DXF 解析失败，回退内置样例: {exc}")
             stations = _fallback_stations()
