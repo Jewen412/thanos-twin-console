@@ -89,7 +89,8 @@ def _build_state(alarm_dev):
     priority_optimize.optimize_priority(orders)
     warehouse_optimize.optimize_warehouse(orders, equipments)
     for wo in orders:
-        wo.progress = ORDER_PROGRESS.get(wo.order_id, 0.0)
+        frac = ORDER_PROGRESS.get(wo.order_id, 0.0)
+        wo.completed_steps = round(frac * len(wo.steps))
 
     readings = {}
     for dev_id, eq in equipments.items():
