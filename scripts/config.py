@@ -67,6 +67,23 @@ VIBRATION_HIGH_THRESHOLD = 4.5 # 振动超限阈值（mm/s）
 FAULT_STATUS = "fault"          # 故障状态标记
 HEALTHY_STATUS = "running"
 
+# 预警阈值（低于告警阈值，用于 NORMAL / WARNING / ALARM 分级提示）
+TEMP_WARN_THRESHOLD = 65.0     # 温度预警（℃）
+VIBRATION_WARN_THRESHOLD = 3.5 # 振动预警（mm/s）
+
+# ----------------------------------------------------------------------
+# 场内栅格场地（mm，示意坐标 × 100）与路径规划参数
+# ----------------------------------------------------------------------
+FLOOR_X_MIN = 0.0
+FLOOR_X_MAX = 6000.0   # 示意 x 0–60
+FLOOR_Y_MIN = 0.0
+FLOOR_Y_MAX = 4800.0   # 示意 y 0–48
+GRID_RESOLUTION = 200.0        # 栅格边长（mm），即 2 个示意单位/格
+DEFAULT_CLEARANCE = 200.0      # 设备默认安全间隙（mm）
+DEFAULT_SAFETY_FACTOR = 1.2    # 安全系数
+RESOLUTIONS = [100.0, 200.0, 300.0]   # GUI 可选栅格分辨率（mm）
+CLEARANCES = [100.0, 200.0, 300.0]     # GUI 可选安全间隙（mm）
+
 # ----------------------------------------------------------------------
 # 初始设备 / 工位清单（4 CNC + 1 CMM + 1 原料缓冲 + 1 成品输送）
 # 坐标为工厂布局中的示意坐标，真实值由 dxf_extract.py 从 DXF 覆盖。
