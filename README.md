@@ -75,16 +75,6 @@ python scripts/run_digital_twin.py
 启动后浏览器访问：http://127.0.0.1:5000 （3D 车间模型 + 传感器趋势 + 工单进度）。
 3D 视图中设备按工位坐标建模，健康绿色、告警红色；鼠标拖拽旋转、滚轮缩放、右键平移。
 
-### 2.1 多页签交互控制台（可爱粉彩色复刻版，推荐演示入口）
-```powershell
-python scripts/console_app.py
-```
-访问 http://127.0.0.1:5000 ，内置 7 个页签：概览与设备状态、任务与路径、传感器趋势、
-告警与重规划日志、验证证据、图形生成（参数化，含图形预览）、A* 工艺路线/加工顺序。
-后端复用本仓库的 A*/模型/仿真/监控模块，进程内模拟（不依赖真实 MQTT broker 与 AutoCAD）。
-相关脚本：`console_service.py`（会话/状态/告警/路径/验证/角色聚合）、`path_planner.py`（Dijkstra 场内路径）、
-`roles.py`（分工数据，后端保留）、前端 `web/console.html`、`web/style.css`、`web/app.js`。
-
 ### 3. 离线 / 在线模式
 - 离线（默认，`config.py` 中 `USE_LOCAL_MOCK=True`）：不依赖真实 MQTT broker，数据走内存，便于演示与评分。
 - 在线：把 `USE_LOCAL_MOCK` 改为 `False`，并在 `config.py` 配置真实 broker 地址/端口。
