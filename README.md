@@ -1,104 +1,84 @@
-# 数字孪生车间 Capstone3 工程骨架
+# 灭霸的霸道 · 数字孪生车间交互控制台
 
-面向《中国制造 2025》数字孪生车间：A* 优化工艺路径 / 加工优先级 / 出入库次序，
-MQTT 仿真传感器数据流，实时仪表板，告警联动重优化。
+数字孪生车间 Capstone3 的多页签 Web 控制台：Dijkstra 场内路径、A* 工艺路线 / 加工顺序、
+MQTT 仿真传感器数据流、三级告警与故障联动重规划、传感器趋势、验证证据与图形参数化预览。
 
-## 一、目录结构
+运行模式：进程内离线模拟（`USE_LOCAL_MOCK=True`），不依赖真实 MQTT broker 与 AutoCAD。
 
-```
-digital_twin_workshop/
-├── config/                  # （可选）工厂布局 DXF 放这里
-├── data/                    # 运行生成的 JSON / CSV 交付物
-├── reports/                 # validation_report.txt
-├── static/                  # Three.js / OrbitControls（fetch_static.py 下载，不随源码提交）
-├── docs/
-│   ├── screenshots/         # 仪表板截图（本地生成，见 1.2）
-│   ├── 01_评分与交付物解读清单.md
-│   └── 02_五人分工与制作计划.md
-├── scripts/
-│   ├── config.py            # 全局配置
-│   ├── models.py            # 工单/工序/设备/传感器模型
-│   ├── csv_io.py            # 统一 CSV 读写
-│   ├── dxf_extract.py       # DXF 工厂数据提取 -> factory_data.json
-│   ├── scheduler.py         # 可行性检查 + 贪心基线
-│   ├── astar.py             # 通用 A* 搜索框架
-│   ├── process_optimize.py  # 工艺路径优化 -> process_plan.csv
-│   ├── priority_optimize.py # 加工优先级优化 -> schedule.csv
-│   ├── warehouse_optimize.py# 出入库次序优化 -> warehouse_sequence.csv
-│   ├── mqtt_simulator.py    # MQTT 数据模拟器（发布）
-│   ├── mqtt_handler.py      # MQTT 订阅与分类（写 sensor_log.csv）
-│   ├── monitor.py           # 告警检测与受影响设备识别
-│   ├── replan.py            # 禁用设备 + 三类重优化 -> replan_log.csv
-│   ├── fetch_static.py      # 下载 Three.js / OrbitControls 到 static/（首次运行）
-│   ├── dashboard.py         # Flask + Three.js 3D 实时仪表板（状态变色 / 可旋转缩放）
-│   ├── generate_layout_dxf.py# 生成标准样例工厂布局 DXF（占位真实图纸）
-│   ├── capture_dashboard_screens.py# 生成仪表板正常/告警两态截图
-│   ├── validation_report.py# 生成 validation_report.txt
-│   └── run_digital_twin.py  # 集成入口（一键启动 + 优雅关闭）
-├── requirements.txt
-└── README.md
-```
-
-## 二、环境准备
+## 一、本地运行
 
 ```powershell
-# 建议 Python 3.10+（当前 3.13 已验证）
 pip install -r requirements.txt
+python scripts\console_app.py
+# 浏览器打开 http://127.0.0.1:5000
 ```
 
-## 三、运行方式
+服务监听 `0.0.0.0`，端口读环境变量 `PORT`（默认 5000）。
 
-### 1. 只跑验证（生成 validation_report.txt 与三份优化 CSV）
-```powershell
-python scripts/validation_report.py
+已核验基线：`/api/state`(2808B)、`/api/tasks`(3334B)、`/api/validation`(1977B)、`/web/app.js`(15261B) 均 200。
+
+## 二、目录结构
+
+```
+├── scripts/
+│   ├── console_app.py        # Flask Web 入口（本仓库启动入口）
+│   ├── console_service.py    # 控制台业务服务层（会话/告警/聚合/API）
+│   ├── config.py             # 全局配置（监听 0.0.0.0，端口读 PORT）
+│   ├── models.py             # 工单/工序/设备/传感器模型
+│   ├── csv_io.py            # 统一 CSV 读写
+│   ├── path_planner.py       # 场内 Dijkstra 栅格规划
+│   ├── astar.py             # 通用 A* 搜索框架
+│   ├── process_optimize.py  # 工艺路径优化
+│   ├── priority_optimize.py # 加工优先级优化
+│   ├── warehouse_optimize.py # 出入库次序优化
+│   ├── mqtt_simulator.py    # 传感器数据模拟器（发布）
+│   ├── mqtt_handler.py      # 订阅分类（写 sensor_log.csv）
+│   ├── monitor.py           # 告警检测与受影响设备识别
+│   ├── replan.py            # 禁用设备 + 三类重优化
+│   ├── roles.py             # 2–5 人可伸缩分工数据
+│   └── validation_report.py # 独立自检并输出 validation_report.txt
+├── web/                      # 前端：console.html / app.js / style.css
+├── data/                     # 种子 JSON 与运行生成的 CSV（日志启动自动重建）
+├── reports/                  # validation_report.txt（运行时重建）
+├── Procfile                  # Render 启动命令：python scripts/console_app.py
+├── runtime.txt               # Python 3.12.6
+├── requirements.txt
+└── DEPLOY.md                 # 部署步骤与核验清单
 ```
 
-### 1.1 生成 / 替换工厂布局 DXF
-```powershell
-python scripts/generate_layout_dxf.py   # 生成 config/factory_layout.dxf（占位）
-```
-拿到真实图纸后，把 DXF 放入 `config/` 或 `data/`（命名 `factory_layout.dxf`）即可被 `dxf_extract.py` 自动读取。
+## 三、部署到 Render（永久固定网址，免费档）
 
-### 1.2 生成仪表板截图
-```powershell
-python scripts/capture_dashboard_screens.py
-# 输出 docs/screenshots/dashboard_normal.png（正常）
-#          docs/screenshots/dashboard_alarm.png （告警 · CNC-02 已禁用）
-# 3D 全景截图：docs/screenshots/dashboard_3d.png
-```
+1. 用 GitHub 登录 https://dashboard.render.com 并授权本仓库 `Jewen412/thanos-twin-console`。
+2. **New → Web Service**，选本仓库。
+3. 配置：
+   - Runtime: Python 3.12（`runtime.txt` 已指定 `python-3.12.6`）
+   - Build Command: `pip install -r requirements.txt`
+   - Start Command: 由 `Procfile` 提供（`python scripts/console_app.py`）
+4. 点 **Create Web Service**，首次构建约 3–6 分钟；上线后地址形如 `https://<service>.onrender.com`。
 
-### 2. 一键启动全流程（提取 + 优化 + MQTT + 监控 + 仪表板）
-```powershell
-python scripts/fetch_static.py   # 首次：下载 3D 所需 Three.js 到 static/（已存在则跳过）
-python scripts/run_digital_twin.py
-```
-启动后浏览器访问：http://127.0.0.1:5000 （3D 车间模型 + 传感器趋势 + 工单进度）。
-3D 视图中设备按工位坐标建模，健康绿色、告警红色；鼠标拖拽旋转、滚轮缩放、右键平移。
+免费档约束：512MB 内存；空闲约 15 分钟后休眠，冷启动 30–50 秒；无需绑卡。
 
-### 3. 离线 / 在线模式
-- 离线（默认，`config.py` 中 `USE_LOCAL_MOCK=True`）：不依赖真实 MQTT broker，数据走内存，便于演示与评分。
-- 在线：把 `USE_LOCAL_MOCK` 改为 `False`，并在 `config.py` 配置真实 broker 地址/端口。
+### 上线后核验
 
-## 四、交付物对照
+依次访问，均应 200 且长度与本地基线一致：
+`/`、`/api/state`(2808)、`/api/tasks`(3334)、`/api/validation`(1977)、`/web/app.js`(15261)。
 
-| 文件 | 生成位置 | 由哪个脚本生成 |
-|---|---|---|
-| factory_data.json | data/ | dxf_extract.py |
-| process_plan.csv | data/ | process_optimize.py |
-| schedule.csv | data/ | priority_optimize.py |
-| warehouse_sequence.csv | data/ | warehouse_optimize.py |
-| sensor_log.csv | data/ | mqtt_handler.py |
-| replan_log.csv | data/ | monitor.py / replan.py |
-| validation_report.txt | reports/ | validation_report.py |
-| dashboard_normal.png / dashboard_alarm.png / dashboard_3d.png | docs/screenshots/ | capture_dashboard_screens.py / 3D 视图 |
-| digital_twin_demo.mp4 | 根目录 | 仪表板 30 秒录屏（待补） |
-| Capstone3_Report.pdf | 根目录 | 结业报告（待补） |
-| Peer_Review_Form.md | 根目录 | 同行评审（待补） |
+## 四、主要 API
 
-## 五、待补工作（见 docs/02）
+| 路由 | 说明 |
+|---|---|
+| `GET /api/state` | 概览：设备状态、告警/重规划计数、阈值、位姿 |
+| `GET /api/tasks` | 搬运任务表（初始/当前目标、路径长度、绕行比、修订） |
+| `GET /api/path?task_id=` | 单任务 Dijkstra 路径航点与工位 |
+| `GET /api/sensors/trend?machine=&signal=&window=` | 传感器趋势序列 |
+| `GET /api/logs` | 告警与重规划事件、应用事件日志 |
+| `GET /api/validation` | 独立自检 PASS/FAIL 与交付 mission 摘要 |
+| `GET /api/graphics/options` / `/api/graphics/meta` | 图形参数与图层元数据 |
+| `GET /api/process-route` | A* 工艺路线 / 加工顺序表与基线对比 |
+| `POST /api/session/start` · `/stop` · `/reset` | 会话启停 / 重置 |
+| `POST /api/alarm` | 手动触发超温 / 故障告警并联动重规划 |
 
-1. 五人分工已落实：黄伟翔、张亚鹏、裴锦龙（组长）、凌啸宇、刘乐（指导师）（详见 docs/02）；
-2. 工厂布局 DXF 接入：已用 `generate_layout_dxf.py` 生成占位样例并跑通提取链路；拿到真实图纸后替换同名 DXF 即可；
-3. 仪表板正常/告警截图与 3D 车间模型已生成；剩余 30 秒录屏；
-4. 结业报告 PDF（章节 + 架构图 + 截图）；
-5. 同行评审表。
+## 五、说明
+
+- 装饰角色 PNG 为二进制素材，未随源码入库；运行日志 CSV 启动时自动重建。
+- 离线模式不启动 MQTT broker、不调用 AutoCAD；在线模式把 `config.py` 的 `USE_LOCAL_MOCK` 改为 `False` 并配置 broker。
