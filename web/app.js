@@ -10,6 +10,7 @@ const post = p => api(p, { method: "POST" });
 const esc = s => String(s == null ? "" : s);
 const fmt = n => (n == null || n === "" || isNaN(n)) ? "-" : Number(n).toFixed(1);
 
+// ------------------------------------------------------------------ 页签
 document.querySelectorAll("#tabs button").forEach(btn => {
   btn.onclick = () => {
     document.querySelectorAll("#tabs button").forEach(b => b.classList.remove("active"));
@@ -24,6 +25,7 @@ function activeTab() {
   return document.querySelector("#tabs button.active").dataset.tab;
 }
 
+// ------------------------------------------------------------------ 顶部状态条
 function renderBar(s) {
   const src = s.running ? "live" : "standby";
   $("status-bar").innerHTML =
@@ -38,6 +40,7 @@ function renderBar(s) {
      <span><span>故障设备:</span> <b>${esc((s.faulted || []).join(", "))}</b></span>`;
 }
 
+// ------------------------------------------------------------------ 概览
 function renderOverview(s) {
   const t = s.thresholds || {};
   const stats = [
@@ -60,6 +63,7 @@ function renderOverview(s) {
   }).join("");
 }
 
+// ------------------------------------------------------------------ 任务与路径
 function fillTaskSelect() {
   const preserve = el => { const v = el.value; return () => { if (v && [...el.options].some(o => o.value === v)) el.value = v; }; };
   const sel = $("sel-task"), selG = $("sel-graphic-task"), selM = $("sel-machine"),
@@ -118,6 +122,7 @@ async function loadPath() {
   if (res.path) renderPathSVG(res.path, res.stations);
 }
 
+// ------------------------------------------------------------------ 趋势
 function renderTrend() {
   if (!TREND) return;
   const dev = Object.keys(TREND.series || {})[0];
@@ -150,7 +155,9 @@ async function loadTrend() {
   renderTrend();
 }
 
+// ------------------------------------------------------------------ 日志
 function renderLogs() {
+  const L = VALID ? null : null;
   api("/api/logs").then(logs => {
     $("alarm-table").querySelector("tbody").innerHTML = (logs.alarms || []).map(a => `<tr>
       <td><span class="pill ALM">${a.event_id}</span></td><td>${esc(a.time)}</td><td>${esc(a.machine_id)}</td>
@@ -164,6 +171,7 @@ function renderLogs() {
   });
 }
 
+// ------------------------------------------------------------------ 验证
 function renderValidation() {
   VALID = VALID || {};
   const rows = [
@@ -180,6 +188,7 @@ function renderValidation() {
     `<span class="chip">${esc(f)}</span>`).join("");
 }
 
+// ------------------------------------------------------------------ 图形
 async function loadGraphicsPreview() {
   const task = $("sel-graphic-task").value;
   const box = $("graphics-preview");
@@ -207,6 +216,7 @@ async function loadGraphics() {
   loadGraphicsPreview();
 }
 
+// ------------------------------------------------------------------ A* 路线
 function renderRoute() {
   if (!ROUTE) return;
   const s = ROUTE.summary;
@@ -223,6 +233,7 @@ function renderRoute() {
     <td>${fmt(r.cumulative_mm)}</td><td>${(r.prerequisites || []).join(", ") || "—"}</td></tr>`).join("");
 }
 
+// ------------------------------------------------------------------ 加载调度
 async function loadTab(tab) {
   if (tab === "tasks") { renderTaskTable(); loadPath(); }
   if (tab === "trend") loadTrend();
@@ -238,9 +249,10 @@ async function refresh() {
     TASKS = (await api("/api/tasks")).tasks;
     renderBar(STATE); renderOverview(STATE); fillTaskSelect();
     if (activeTab() === "tasks") { renderTaskTable(); loadPath(); }
-  } catch (e) { }
+  } catch (e) { /* 瞬时断连：等下一周期再刷新 */ }
 }
 
+// ------------------------------------------------------------------ 事件绑定
 $("btn-start").onclick = async () => { await post("/api/session/start"); refresh(); };
 $("btn-stop").onclick = async () => { await post("/api/session/stop"); refresh(); };
 $("btn-reset").onclick = async () => { await post("/api/session/reset"); refresh(); };
