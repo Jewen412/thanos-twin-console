@@ -43,8 +43,8 @@ CLEAR_LOGS_ON_START = True    # 启动时清空历史传感器/告警日志（�
 # ----------------------------------------------------------------------
 USE_LOCAL_MOCK = True          # True=本地内存模拟；False=连接真实 MQTT broker
 SIMULATION_TICK_SEC = 1.0      # 仿真节拍（秒）
-DASHBOARD_HOST = "127.0.0.1"
-DASHBOARD_PORT = 5000
+DASHBOARD_HOST = "0.0.0.0"    # 云托管需监听全部网卡；本地调试可用 127.0.0.1
+DASHBOARD_PORT = int(os.environ.get("PORT", "5000"))
 
 # ----------------------------------------------------------------------
 # MQTT 配置（评分 D：模拟器发布到正确主题，处理器接收并分类）
