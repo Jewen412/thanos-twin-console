@@ -68,6 +68,25 @@ svg{background:#fffafc;border:1px solid var(--line);border-radius:14px;width:100
 /* 图形预览框 */
 #graphics-preview svg{max-height:340px}
 
+/* ------------------------------------------------------------------ 背景角色层 */
 .bg-chars{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
 .wrap{position:relative;z-index:1}
 .bg-char{position:absolute;object-fit:contain;user-select:none}
+/* C 位：灭霸（第7张）居中，最突出 */
+.c7{left:50%;top:50%;transform:translate(-50%,-50%);height:560px;opacity:.35}
+/* 其余角色环绕四角与两侧，淡化为背景 */
+.c1{top:12%;left:1.5%;height:230px;opacity:.18}
+.c2{top:10%;right:2%;height:300px;opacity:.18}
+.c3{bottom:6%;left:2%;height:280px;opacity:.18}
+.c4{bottom:8%;right:3%;height:230px;opacity:.18}
+.c5{left:4%;top:44%;height:250px;opacity:.16}
+.c6{right:4%;top:40%;height:230px;opacity:.16}
+
+@media(max-width:1100px){
+  .c5,.c6{display:none}
+  .c7{height:440px}
+}
+@media(max-width:800px){
+  .c7{height:350px}
+  .c1,.c2,.c3,.c4{height:170px}
+}
