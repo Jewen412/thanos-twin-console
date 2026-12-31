@@ -18,6 +18,8 @@ let refreshTimer = null;
 let orderData = null;       // MES 齿轮箱订单 JSON（/api/order）
 let assembly = null;       // 齿轮箱装配体组
 let assemblyGears = { drive: null, driven: null };  // 啮合齿轮，供反向旋转
+let explodeTarget = 0;      // 拆解目标 0=装配 1=拆开
+let explodeFactor = 0;      // 当前拆解系数（插值动画）
 
 function colorFor(status) {
   if (status === 'ALARM') return COLOR.ALARM;
@@ -182,6 +184,10 @@ function makeGear(radius, width, color, teeth) {
 
 function buildAssembly(order) {
   const g = new THREE.Group();
+  const reg = (obj, ox, oy, oz) => {
+    obj.userData.home = obj.position.clone();
+    obj.userData.offset = new THREE.Vector3(ox, oy, oz);
+  };
   const housingMat = new THREE.MeshStandardMaterial(
     { color: 0xbcd4e6, roughness: 0.5, metalness: 0.2, transparent: true, opacity: 0.85 });
   const coverMat = new THREE.MeshStandardMaterial(
@@ -191,19 +197,20 @@ function buildAssembly(order) {
   const podium = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.25, 4.6), grayMaterial());
   podium.position.y = 0.125; g.add(podium);
 
-  // 箱体：底板 + 两侧壁 + 后壁
+  // 箱体：底板 + 两侧壁 + 后壁（拆解时侧壁/后壁向外展开）
   const base = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.3, 3.6), housingMat);
-  base.position.y = 0.4; g.add(base);
+  base.position.y = 0.4; g.add(base); reg(base, 0, 0, 0);
   const wallGeo = new THREE.BoxGeometry(0.3, 2.2, 3.6);
   const wl = new THREE.Mesh(wallGeo, housingMat); wl.position.set(-2.85, 1.4, 0);
   const wr = new THREE.Mesh(wallGeo, housingMat); wr.position.set(2.85, 1.4, 0);
   const back = new THREE.Mesh(new THREE.BoxGeometry(6.0, 2.2, 0.3), housingMat);
   back.position.set(0, 1.4, -1.65);
   g.add(wl, wr, back);
+  reg(wl, -1.0, 0, 0); reg(wr, 1.0, 0, 0); reg(back, 0, 0, -1.0);
 
-  // 箱盖
+  // 箱盖（拆解时向上提起）
   const cover = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.35, 3.8), coverMat);
-  cover.position.y = 2.65; g.add(cover);
+  cover.position.y = 2.65; g.add(cover); reg(cover, 0, 2.4, 0);
 
   // 主动齿轮轴 + 主动齿轮（同组绕 X 轴旋转）
   const drive = new THREE.Group();
@@ -212,47 +219,51 @@ function buildAssembly(order) {
   const driveParams = (bomPart(order, 'shaft') || {}).params || {};
   const driveGear = makeGear(0.95, 0.5, 0xff8fb3, driveParams.teeth || 18);
   driveGear.position.x = -1.2; drive.add(driveGear);
-  drive.position.set(0, 1.5, 0); g.add(drive);
+  drive.position.set(0, 1.5, 0); g.add(drive); reg(drive, -1.8, 0.6, 0);
 
   // 从动齿轮（啮合在主动齿轮上方）
   const gearParams = (bomPart(order, 'gear') || {}).params || {};
   const driven = makeGear(1.35, 0.8, 0xc9a7eb, gearParams.teeth || 36);
-  driven.position.set(1.1, 2.35, 0); g.add(driven);
+  driven.position.set(1.1, 2.35, 0); g.add(driven); reg(driven, 2.0, 0.9, 0);
 
-  // 轴承、挡油环（数量按 BOM 布置在轴两端）
+  // 轴承、挡油环（数量按 BOM 布置在轴两端，拆解时沿轴向两端移出）
   const bearingQty = (bomPart(order, 'bearing') || {}).qty || 2;
   const ringQty = (bomPart(order, 'oil_ring') || {}).qty || 2;
   for (let i = 0; i < bearingQty; i++) {
     const bx = i % 2 === 0 ? -2.6 : 2.6;
     const b = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.35, 16), grayMaterial());
     b.rotation.z = Math.PI / 2; b.position.set(bx, 1.5, 0); g.add(b);
+    reg(b, (bx < 0 ? -1 : 1) * 1.7, 0, 0);
   }
   for (let i = 0; i < ringQty; i++) {
     const rx = i % 2 === 0 ? -2.1 : 2.1;
     const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.12, 16), coverMat);
     ring.rotation.z = Math.PI / 2; ring.position.set(rx, 1.5, 0); g.add(ring);
+    reg(ring, (rx < 0 ? -1 : 1) * 1.3, 0.35, 0);
   }
 
-  // 手摇柄
+  // 手摇柄（拆解时向右侧移出）
   if (bomPart(order, 'crank')) {
     const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.2, 10), grayMaterial());
     arm.rotation.z = Math.PI / 2; arm.position.set(3.5, 1.5, 0); g.add(arm);
     const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.5, 10), coverMat);
     grip.position.set(4.1, 1.5, 0); g.add(grip);
+    reg(arm, 2.7, 0.3, 0); reg(grip, 2.7, 0.3, 0);
   }
 
-  // 紧固件（箱盖四角螺栓）
+  // 紧固件（箱盖四角螺栓，拆解时向上提起并略向外）
   const boltGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.3, 8);
   [[-2.8, -1.6], [2.8, -1.6], [-2.8, 1.6], [2.8, 1.6]].forEach(([fx, fz]) => {
     const bolt = new THREE.Mesh(boltGeo, grayMaterial());
     bolt.position.set(fx, 2.85, fz); g.add(bolt);
+    reg(bolt, fx * 0.25, 3.3, fz * 0.25);
   });
 
   const label = makeLabel('齿轮箱装配体');
-  label.position.y = 4.1; g.add(label);
+  label.position.y = 4.1; g.add(label); reg(label, 0, 4.6, 0);
 
   g.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
-  g.position.set(30, 0, 37);
+  g.position.set(30, 0, 30);
   g.scale.setScalar(1.05);
   g.rotation.y = -0.35;
   return { group: g, drive, driven };
@@ -369,6 +380,15 @@ function animate() {
     m.spin.forEach(s => { if (m.running) s.rotation.y += dt * 4; });
     m.rollers.forEach(r => r.rotation.x += dt * 6);
   });
+  // 拆解视图：零件按偏移向量插值展开 / 装回（遍历装配体子节点 userData）
+  if (assembly) {
+    explodeFactor += (explodeTarget - explodeFactor) * Math.min(1, dt * 3);
+    if (Math.abs(explodeTarget - explodeFactor) < 0.01) explodeFactor = explodeTarget;
+    assembly.children.forEach(p => {
+      if (p.userData.home && p.userData.offset)
+        p.position.copy(p.userData.home).addScaledVector(p.userData.offset, explodeFactor);
+    });
+  }
   // 装配体啮合齿轮：主动轮与从动轮反向转动（按齿数比减速）
   if (assemblyGears.drive) assemblyGears.drive.rotation.x += dt * 2.0;
   if (assemblyGears.driven) assemblyGears.driven.rotation.x -= dt * 2.0 * (18 / 36);
@@ -389,13 +409,13 @@ function init() {
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0xfffafc);
   camera = new THREE.PerspectiveCamera(55, container.clientWidth / 520, 0.1, 500);
-  camera.position.set(30, 38, 52);
+  camera.position.set(30, 11, 46);
   renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setSize(container.clientWidth, 520);
   renderer.setPixelRatio(window.devicePixelRatio);
   container.appendChild(renderer.domElement);
   controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(30, 0, 22.5);
+  controls.target.set(30, 1.2, 30);
   controls.enableDamping = true;
   scene.add(new THREE.AmbientLight(0xffffff, 0.7));
   const dir = new THREE.DirectionalLight(0xffffff, 0.9);
@@ -404,6 +424,12 @@ function init() {
   grid.position.set(30, 0, 22.5); scene.add(grid);
   agv = makeAGV(); scene.add(agv);
   clock = new THREE.Clock();
+  const explodeBtn = document.getElementById('btn-explode');
+  if (explodeBtn) explodeBtn.onclick = () => {
+    explodeTarget = explodeTarget ? 0 : 1;
+    explodeBtn.textContent = explodeTarget ? '🔧 装回装配' : '💥 拆解视图';
+  };
+  window.toggleExplode = () => { explodeTarget = explodeTarget ? 0 : 1; return explodeTarget; };
   window.addEventListener('resize', resize);
   inited = true;
   animate();
