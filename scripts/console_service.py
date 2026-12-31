@@ -404,7 +404,12 @@ class ConsoleService:
             },
             "robot_pose": {"x": 4532.5, "y": 3846.2},
             "intelligence": self.intelligence_view(),
+            "order": self.order_view(),
         }
+
+    def order_view(self) -> dict:
+        """MES 齿轮箱订单：解析 JSON 订单 BOM/工艺路线，供 3D 装配体追溯。"""
+        return models.load_gearbox_order()
 
     def intelligence_view(self) -> dict:
         """智能孪生：逐机健康度/趋势预测/自适应离群检测/处置建议 + 车队汇总。"""
@@ -612,3 +617,4 @@ class ConsoleService:
 
     def roles(self) -> dict:
         return roles.get_roles()
+
