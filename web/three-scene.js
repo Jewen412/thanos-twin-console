@@ -15,12 +15,17 @@ let pathPts = [];           // AGV 路径（示意坐标，z 对应车间 y）
 let agvT = 0;
 let inited = false;
 let refreshTimer = null;
+let orderData = null;       // MES 齿轮箱订单 JSON（/api/order）
+let assembly = null;       // 齿轮箱装配体组
+let assemblyGears = { drive: null, driven: null };  // 啮合齿轮，供反向旋转
 
 function colorFor(status) {
   if (status === 'ALARM') return COLOR.ALARM;
   if (status === 'WARNING') return COLOR.WARNING;
   return COLOR.RUNNING;
 }
+
+const esc = s => String(s == null ? '' : s);
 
 function makeLabel(text) {
   const c = document.createElement('canvas');
@@ -148,6 +153,140 @@ function makeAGV() {
   return g;
 }
 
+// --- MES 齿轮箱订单 -> 3D 装配体 -----------------------------------------
+function bomPart(order, role) {
+  return (order && order.bom || []).find(p => p.role === role);
+}
+
+function makeGear(radius, width, color, teeth) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.35 });
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 28), mat);
+  disc.rotation.z = Math.PI / 2;
+  const hub = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius * 0.35, radius * 0.35, width * 1.4, 16), grayMaterial());
+  hub.rotation.z = Math.PI / 2;
+  g.add(disc, hub);
+  // 简化轮齿：沿外圈布置小方块，齿数来自订单 BOM 参数
+  const toothGeo = new THREE.BoxGeometry(width * 1.15, radius * 0.18, radius * 0.16);
+  const n = teeth || 16;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const tooth = new THREE.Mesh(toothGeo, mat);
+    tooth.position.set(0, Math.cos(a) * radius, Math.sin(a) * radius);
+    tooth.rotation.x = -a;
+    g.add(tooth);
+  }
+  return g;
+}
+
+function buildAssembly(order) {
+  const g = new THREE.Group();
+  const housingMat = new THREE.MeshStandardMaterial(
+    { color: 0xbcd4e6, roughness: 0.5, metalness: 0.2, transparent: true, opacity: 0.85 });
+  const coverMat = new THREE.MeshStandardMaterial(
+    { color: 0x9db8d2, roughness: 0.5, metalness: 0.25 });
+
+  // 底座
+  const podium = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.25, 4.6), grayMaterial());
+  podium.position.y = 0.125; g.add(podium);
+
+  // 箱体：底板 + 两侧壁 + 后壁
+  const base = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.3, 3.6), housingMat);
+  base.position.y = 0.4; g.add(base);
+  const wallGeo = new THREE.BoxGeometry(0.3, 2.2, 3.6);
+  const wl = new THREE.Mesh(wallGeo, housingMat); wl.position.set(-2.85, 1.4, 0);
+  const wr = new THREE.Mesh(wallGeo, housingMat); wr.position.set(2.85, 1.4, 0);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(6.0, 2.2, 0.3), housingMat);
+  back.position.set(0, 1.4, -1.65);
+  g.add(wl, wr, back);
+
+  // 箱盖
+  const cover = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.35, 3.8), coverMat);
+  cover.position.y = 2.65; g.add(cover);
+
+  // 主动齿轮轴 + 主动齿轮（同组绕 X 轴旋转）
+  const drive = new THREE.Group();
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 6.4, 16), grayMaterial());
+  shaft.rotation.z = Math.PI / 2; drive.add(shaft);
+  const driveParams = (bomPart(order, 'shaft') || {}).params || {};
+  const driveGear = makeGear(0.95, 0.5, 0xff8fb3, driveParams.teeth || 18);
+  driveGear.position.x = -1.2; drive.add(driveGear);
+  drive.position.set(0, 1.5, 0); g.add(drive);
+
+  // 从动齿轮（啮合在主动齿轮上方）
+  const gearParams = (bomPart(order, 'gear') || {}).params || {};
+  const driven = makeGear(1.35, 0.8, 0xc9a7eb, gearParams.teeth || 36);
+  driven.position.set(1.1, 2.35, 0); g.add(driven);
+
+  // 轴承、挡油环（数量按 BOM 布置在轴两端）
+  const bearingQty = (bomPart(order, 'bearing') || {}).qty || 2;
+  const ringQty = (bomPart(order, 'oil_ring') || {}).qty || 2;
+  for (let i = 0; i < bearingQty; i++) {
+    const bx = i % 2 === 0 ? -2.6 : 2.6;
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.35, 16), grayMaterial());
+    b.rotation.z = Math.PI / 2; b.position.set(bx, 1.5, 0); g.add(b);
+  }
+  for (let i = 0; i < ringQty; i++) {
+    const rx = i % 2 === 0 ? -2.1 : 2.1;
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.12, 16), coverMat);
+    ring.rotation.z = Math.PI / 2; ring.position.set(rx, 1.5, 0); g.add(ring);
+  }
+
+  // 手摇柄
+  if (bomPart(order, 'crank')) {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.2, 10), grayMaterial());
+    arm.rotation.z = Math.PI / 2; arm.position.set(3.5, 1.5, 0); g.add(arm);
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.5, 10), coverMat);
+    grip.position.set(4.1, 1.5, 0); g.add(grip);
+  }
+
+  // 紧固件（箱盖四角螺栓）
+  const boltGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.3, 8);
+  [[-2.8, -1.6], [2.8, -1.6], [-2.8, 1.6], [2.8, 1.6]].forEach(([fx, fz]) => {
+    const bolt = new THREE.Mesh(boltGeo, grayMaterial());
+    bolt.position.set(fx, 2.85, fz); g.add(bolt);
+  });
+
+  const label = makeLabel('齿轮箱装配体');
+  label.position.y = 4.1; g.add(label);
+
+  g.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
+  g.position.set(30, 0, 37);
+  g.scale.setScalar(1.05);
+  g.rotation.y = -0.35;
+  return { group: g, drive, driven };
+}
+
+function renderOrderInfo(order) {
+  const info = document.getElementById('order-info');
+  const bom = document.getElementById('order-bom');
+  if (!info || !order) return;
+  const o = order.order || {};
+  const stats = [
+    ['MES 订单号', o.order_id], ['产品', o.product], ['型号', o.model || '-'],
+    ['数量', '×' + o.qty], ['交期', o.due_date || '-'], ['状态', o.status],
+  ];
+  info.innerHTML = stats.map(([k, v]) =>
+    `<div class="stat"><div class="k">${k}</div><div class="v">${esc(v)}</div></div>`).join('');
+  if (bom) bom.innerHTML = (order.bom || []).map(p =>
+    `<span class="chip">${esc(p.part_id)} ${esc(p.name)} ×${p.qty}</span>`).join('');
+}
+
+async function loadOrder() {
+  try {
+    orderData = await (await fetch('/api/order')).json();
+  } catch (e) { return; }
+  renderOrderInfo(orderData);
+  if (scene && !assembly) {
+    const built = buildAssembly(orderData);
+    assembly = built.group;
+    assemblyGears.drive = built.drive;
+    assemblyGears.driven = built.driven;
+    scene.add(assembly);
+  }
+}
+
 // --- 数据刷新 -------------------------------------------------------------
 async function loadPath() {
   try {
@@ -184,6 +323,7 @@ async function refresh() {
     mch.running = m.status === 'RUNNING';
   });
   loadPath();
+  loadOrder();
   renderOnce();
 }
 
@@ -229,6 +369,9 @@ function animate() {
     m.spin.forEach(s => { if (m.running) s.rotation.y += dt * 4; });
     m.rollers.forEach(r => r.rotation.x += dt * 6);
   });
+  // 装配体啮合齿轮：主动轮与从动轮反向转动（按齿数比减速）
+  if (assemblyGears.drive) assemblyGears.drive.rotation.x += dt * 2.0;
+  if (assemblyGears.driven) assemblyGears.driven.rotation.x -= dt * 2.0 * (18 / 36);
   updateAGV(dt);
   renderer.render(scene, camera);
 }
