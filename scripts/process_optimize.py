@@ -45,7 +45,9 @@ def optimize_process(orders: List[WorkOrder],
         outs = []
         for eq in feasible_equipment(step, equipments):
             transport = estimate_transport(prev, eq)
-            cost = step.process_time + transport
+            # P1 状态感知调度：健康度/风险折算的代价惩罚（默认 0，不影响基线对比）
+            risk = getattr(eq, "risk", 0.0)
+            cost = step.process_time + transport + risk
             nxt = _state_key(order_idx, step_idx + 1, eq.station_id)
             outs.append((nxt, cost))
         return outs
