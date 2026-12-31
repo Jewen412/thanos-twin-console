@@ -368,6 +368,7 @@ class ConsoleService:
                   "RUNNING"
         return {
             "id": eq.station_id, "label": eq.station_id, "type": eq.kind.upper(),
+            "kind": eq.kind, "x": eq.x, "y": eq.y,
             "status": overall, "faulted": eq.blocked, "handled": eq.blocked,
             "readings": readings,
         }
@@ -573,4 +574,3 @@ class ConsoleService:
 
     def roles(self) -> dict:
         return roles.get_roles()
-
