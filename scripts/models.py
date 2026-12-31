@@ -62,6 +62,9 @@ class Equipment:
     available: bool = True                # 告警重优化时被禁用 -> False
     blocked: bool = False                 # 是否处于告警/故障被隔离状态
     sensors: Dict[str, float] = field(default_factory=dict)
+    health: float = 100.0                 # 智能孪生：健康度 0–100（intelligence 回写）
+    risk: float = 0.0                     # 智能孪生：调度风险代价惩罚项
+    at_risk: bool = False                 # 智能孪生：预测即将超限的风险设备标记
 
     def distance_to(self, other: "Equipment") -> float:
         """欧氏距离（用于转运时间估算）。"""
