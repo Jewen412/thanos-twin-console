@@ -6,6 +6,8 @@ models.py —— 调度与工厂数据模型
 评分 B 要求：工单工序、设备与出入库数据结构完整；加工与转运时间定义合理。
 """
 
+import json
+import os
 from dataclasses import dataclass, field
 from typing import List, Dict, Optional
 import config
@@ -132,3 +134,96 @@ def default_work_orders() -> List[WorkOrder]:
     orders.append(wo4)
 
     return orders
+
+
+# ----------------------------------------------------------------------
+# MES 齿轮箱订单（JSON 订单 -> BOM -> 3D 装配体）
+# ----------------------------------------------------------------------
+GEARBOX_FALLBACK = {
+    "meta": {"source": "MES", "product_line": "减速齿轮箱",
+             "description": "MES 下发的齿轮箱订单 JSON 兜底结构"},
+    "order": {"order_id": "GB-2026-001", "product": "齿轮箱",
+              "model": "JZ-200 一级减速箱", "qty": 1, "priority": 1,
+              "due_date": "2026-12-31", "status": "released"},
+    "bom": [
+        {"part_id": "P01", "name": "箱体", "role": "housing", "material": "HT200 铸铁", "qty": 1, "params": {}},
+        {"part_id": "P02", "name": "箱盖", "role": "cover", "material": "HT200 铸铁", "qty": 1, "params": {}},
+        {"part_id": "P03", "name": "主动齿轮轴", "role": "shaft", "material": "40Cr", "qty": 1, "params": {}},
+        {"part_id": "P04", "name": "从动齿轮", "role": "gear", "material": "40Cr", "qty": 1, "params": {}},
+        {"part_id": "P05", "name": "轴承", "role": "bearing", "material": "GCr15", "qty": 2, "params": {}},
+        {"part_id": "P06", "name": "挡油环", "role": "oil_ring", "material": "Q235", "qty": 2, "params": {}},
+        {"part_id": "P07", "name": "手摇柄", "role": "crank", "material": "Q235", "qty": 1, "params": {}},
+        {"part_id": "P08", "name": "紧固件", "role": "fastener", "material": "8.8 级", "qty": 8, "params": {}},
+    ],
+    "routing": [
+        {"seq": 1, "operation": "turning", "name": "车削"},
+        {"seq": 2, "operation": "milling", "name": "铣削"},
+        {"seq": 3, "operation": "drilling", "name": "钻削"},
+        {"seq": 4, "operation": "inspection", "name": "检验"},
+        {"seq": 5, "operation": "assembly", "name": "装配"},
+    ],
+}
+
+
+def _normalize_gearbox_order(data: dict) -> dict:
+    """把 MES 订单 JSON 规整为统一结构，补全缺失字段，供接口与 3D 装配体使用。"""
+    order = data.get("order", {}) or {}
+    bom = data.get("bom", []) or []
+    routing = data.get("routing", []) or []
+    meta = data.get("meta", {}) or {}
+
+    def _num(v, default=0):
+        try:
+            return int(v)
+        except (TypeError, ValueError):
+            return default
+
+    return {
+        "meta": {
+            "source": meta.get("source", "MES"),
+            "product_line": meta.get("product_line", "减速齿轮箱"),
+            "description": meta.get("description", ""),
+            "trace": meta.get("trace", "MES 齿轮箱 -> JSON 订单 -> 3D 装配体"),
+        },
+        "order": {
+            "order_id": str(order.get("order_id", "GB-0001")),
+            "product": str(order.get("product", "齿轮箱")),
+            "model": str(order.get("model", "")),
+            "qty": _num(order.get("qty", 1), 1),
+            "priority": _num(order.get("priority", 1), 1),
+            "due_date": str(order.get("due_date", "")),
+            "status": str(order.get("status", "released")),
+        },
+        "bom": [
+            {
+                "part_id": str(p.get("part_id", "")),
+                "name": str(p.get("name", "")),
+                "role": str(p.get("role", "")),
+                "material": str(p.get("material", "")),
+                "qty": _num(p.get("qty", 1), 1),
+                "params": p.get("params", {}) or {},
+            }
+            for p in bom
+        ],
+        "routing": [
+            {"seq": _num(r.get("seq", i + 1), i + 1),
+             "operation": str(r.get("operation", "")),
+             "name": str(r.get("name", ""))}
+            for i, r in enumerate(routing)
+        ],
+        "part_count": len(bom),
+        "total_qty": sum(_num(p.get("qty", 1), 1) for p in bom),
+    }
+
+
+def load_gearbox_order(path: Optional[str] = None) -> dict:
+    """读取 MES 齿轮箱订单 JSON；文件缺失或解析失败时回退内置兜底结构。"""
+    path = path or config.GEARBOX_ORDER_JSON
+    try:
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            return _normalize_gearbox_order(data)
+    except (OSError, ValueError, TypeError):
+        pass
+    return _normalize_gearbox_order(GEARBOX_FALLBACK)
