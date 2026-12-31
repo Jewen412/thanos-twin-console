@@ -1,0 +1,90 @@
+{
+  "meta": {
+    "source": "MES",
+    "product_line": "减速齿轮箱",
+    "description": "MES 下发的齿轮箱订单 JSON：BOM 零件清单驱动后端解析与 3D 装配体建模",
+    "trace": "MES 齿轮箱 -> JSON 订单 -> 后端解析 BOM -> 3D 装配体"
+  },
+  "order": {
+    "order_id": "GB-2026-001",
+    "product": "齿轮箱",
+    "model": "JZ-200 一级减速箱",
+    "qty": 1,
+    "priority": 1,
+    "due_date": "2026-12-31",
+    "status": "released"
+  },
+  "bom": [
+    {
+      "part_id": "P01",
+      "name": "箱体",
+      "role": "housing",
+      "material": "HT200 铸铁",
+      "qty": 1,
+      "params": { "length": 6.0, "width": 3.6, "height": 2.6 }
+    },
+    {
+      "part_id": "P02",
+      "name": "箱盖",
+      "role": "cover",
+      "material": "HT200 铸铁",
+      "qty": 1,
+      "params": { "length": 6.0, "width": 3.6, "height": 0.5 }
+    },
+    {
+      "part_id": "P03",
+      "name": "主动齿轮轴",
+      "role": "shaft",
+      "material": "40Cr",
+      "qty": 1,
+      "params": { "diameter": 0.5, "length": 6.4, "teeth": 18, "module": 2.0 }
+    },
+    {
+      "part_id": "P04",
+      "name": "从动齿轮",
+      "role": "gear",
+      "material": "40Cr",
+      "qty": 1,
+      "params": { "teeth": 36, "module": 2.0, "width": 0.8 }
+    },
+    {
+      "part_id": "P05",
+      "name": "轴承",
+      "role": "bearing",
+      "material": "GCr15",
+      "qty": 2,
+      "params": { "bore": 0.5, "outer": 1.1 }
+    },
+    {
+      "part_id": "P06",
+      "name": "挡油环",
+      "role": "oil_ring",
+      "material": "Q235",
+      "qty": 2,
+      "params": { "diameter": 0.9 }
+    },
+    {
+      "part_id": "P07",
+      "name": "手摇柄",
+      "role": "crank",
+      "material": "Q235",
+      "qty": 1,
+      "params": {}
+    },
+    {
+      "part_id": "P08",
+      "name": "紧固件",
+      "role": "fastener",
+      "material": "8.8 级",
+      "qty": 8,
+      "params": {}
+    }
+  ],
+  "routing": [
+    { "seq": 1, "operation": "turning", "name": "车削" },
+    { "seq": 2, "operation": "milling", "name": "铣削" },
+    { "seq": 3, "operation": "drilling", "name": "钻削" },
+    { "seq": 4, "operation": "inspection", "name": "检验" },
+    { "seq": 5, "operation": "assembly", "name": "装配" }
+  ]
+}
