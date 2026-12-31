@@ -24,6 +24,7 @@ for _d in (DATA_DIR, CONFIG_DIR, REPORT_DIR):
 
 # 交付物文件路径
 FACTORY_DATA_JSON = os.path.join(DATA_DIR, "factory_data.json")
+GEARBOX_ORDER_JSON = os.path.join(DATA_DIR, "gearbox_order.json")
 PROCESS_PLAN_CSV = os.path.join(DATA_DIR, "process_plan.csv")
 SCHEDULE_CSV = os.path.join(DATA_DIR, "schedule.csv")
 WAREHOUSE_CSV = os.path.join(DATA_DIR, "warehouse_sequence.csv")
