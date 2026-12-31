@@ -241,6 +241,7 @@ async function loadTab(tab) {
   if (tab === "validation") { VALID = await api("/api/validation"); renderValidation(); }
   if (tab === "graphics") loadGraphics();
   if (tab === "route") { ROUTE = await api("/api/process-route"); renderRoute(); }
+  if (tab === "scene3d") { if (window.initTwinScene) window.initTwinScene(); }
 }
 
 async function refresh() {
