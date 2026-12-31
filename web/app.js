@@ -242,6 +242,7 @@ async function loadTab(tab) {
   if (tab === "graphics") loadGraphics();
   if (tab === "route") { ROUTE = await api("/api/process-route"); renderRoute(); }
   if (tab === "scene3d") { if (window.initTwinScene) window.initTwinScene(); }
+  if (tab === "intel") loadIntel();
 }
 
 async function refresh() {
@@ -250,6 +251,7 @@ async function refresh() {
     TASKS = (await api("/api/tasks")).tasks;
     renderBar(STATE); renderOverview(STATE); fillTaskSelect();
     if (activeTab() === "tasks") { renderTaskTable(); loadPath(); }
+    if (activeTab() === "intel") loadIntel();
   } catch (e) { /* 瞬时断连：等下一周期再刷新 */ }
 }
 
