@@ -29,6 +29,7 @@ def _fin(value, default: float = 0.0) -> float:
 import config
 import csv_io
 import models
+import intelligence
 import process_optimize
 import priority_optimize
 import warehouse_optimize
@@ -43,6 +44,9 @@ class ConsoleService:
     """控制台状态机：会话启停、手动告警、任务/路径/趋势/日志/验证聚合。"""
 
     def __init__(self):
+        # 启动时建立/清空历史日志表头（与 run_digital_twin 行为一致）
+        if config.CLEAR_LOGS_ON_START:
+            csv_io.reset_logs()
         self.equipments = models.build_initial_equipment()
         self.orders = models.default_work_orders()
         self.handler = MqttHandler(self.equipments)
@@ -399,6 +403,40 @@ class ConsoleService:
                 "vibration_warning_mm_s": config.VIBRATION_WARN_THRESHOLD,
             },
             "robot_pose": {"x": 4532.5, "y": 3846.2},
+            "intelligence": self.intelligence_view(),
+        }
+
+    def intelligence_view(self) -> dict:
+        """智能孪生：逐机健康度/趋势预测/自适应离群检测/处置建议 + 车队汇总。"""
+        machines: List[dict] = []
+        for eq in self.equipments.values():
+            latest = self.handler.get_device_status(eq.station_id)
+            series = self.history.get(eq.station_id, {})
+            info = intelligence.analyze_machine(eq, latest, series)
+            # 回写风险/健康度，供 P1 状态感知调度代价使用
+            eq.health = info["health"]
+            eq.at_risk = info["at_risk"]
+            eq.risk = intelligence.risk_penalty(eq, info["health"], info["at_risk"])
+            machines.append(info)
+
+        levels = [m["level"] for m in machines]
+        return {
+            "fleet": {
+                "count": len(machines),
+                "healthy": levels.count("healthy"),
+                "warning": levels.count("warning"),
+                "critical": levels.count("critical"),
+                "fault": levels.count("fault"),
+                "at_risk": sum(m["at_risk"] for m in machines),
+                "avg_health": round(sum(m["health"] for m in machines) / len(machines), 1)
+                if machines else 0.0,
+            },
+            "machines": machines,
+            "config": {
+                "z_threshold": config.INTEL_Z_THRESHOLD,
+                "proactive_sec": config.INTEL_PROACTIVE_SEC,
+                "forecast_points": config.INTEL_FORECAST_POINTS,
+            },
         }
 
     def tasks_view(self) -> dict:
