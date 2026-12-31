@@ -92,6 +92,11 @@ def api_process_route():
     return jsonify(service.process_route())
 
 
+@app.route("/api/intelligence")
+def api_intelligence():
+    return jsonify(service.intelligence_view())
+
+
 @app.route("/api/roles")
 def api_roles():
     return jsonify(service.roles())
