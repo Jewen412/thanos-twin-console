@@ -72,6 +72,25 @@ svg{background:#fffafc;border:1px solid var(--line);border-radius:14px;width:100
 /* 图形预览框 */
 #graphics-preview svg{max-height:340px}
 
+/* 智能孪生 */
+.tag.healthy{background:var(--green);color:#3a5a44}
+.tag.warning{background:var(--amber);color:#7a5a1a}
+.tag.critical{background:var(--red);color:#7a3338}
+.tag.fault{background:#e06a6e;color:#fff}
+.intel-card{border-left:4px solid var(--green)}
+.intel-card.warning{border-left-color:var(--amber)}
+.intel-card.critical{border-left-color:var(--red)}
+.intel-card.fault{border-left-color:#e06a6e}
+.intel-health{display:flex;align-items:center;gap:10px;margin:6px 0}
+.intel-health-bar{flex:1;height:10px;border-radius:8px;background:var(--bg2);overflow:hidden}
+.intel-health-bar i{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,var(--green),#7bc98f)}
+.intel-card.warning .intel-health-bar i{background:var(--amber)}
+.intel-card.critical .intel-health-bar i{background:var(--red)}
+.intel-card.fault .intel-health-bar i{background:#e06a6e}
+.intel-health-num{font-weight:700;font-size:13px;min-width:52px;text-align:right}
+.intel-advice{margin:8px 0 0;padding-left:18px;color:var(--txt);font-size:12.5px}
+.intel-advice li{margin:3px 0}
+
 /* ------------------------------------------------------------------ 背景角色层 */
 .bg-chars{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
 .wrap{position:relative;z-index:1}
