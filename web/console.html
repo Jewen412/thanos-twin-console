@@ -38,6 +38,7 @@
     <button data-tab="graphics">图形生成（参数化）</button>
     <button data-tab="route">A* 工艺路线 / 加工顺序</button>
     <button data-tab="scene3d">3D 几何孪生</button>
+    <button data-tab="intel">智能孪生</button>
   </div>
 
   <!-- 概览 -->
@@ -160,6 +161,17 @@
       <div id="scene3d" style="margin-top:12px"></div>
     </div>
   </section>
+
+  <!-- 智能孪生 -->
+  <section id="tab-intel" class="tab hidden">
+    <div class="panel">
+      <div class="controls">
+        <span class="note" style="margin:0">健康度评分 · 趋势预测/剩余安全时间 · 自适应离群检测（z-score）· 处置建议；风险设备优先绕行</span>
+      </div>
+      <div class="cards" id="intel-fleet" style="margin-top:12px"></div>
+    </div>
+    <div class="machines" id="intel-machines" style="margin-top:14px"></div>
+  </section>
 </div>
 
 <script type="importmap">
@@ -171,6 +183,7 @@
 }
 </script>
 <script src="/web/app.js?v=3"></script>
+<script src="/web/intel.js?v=1"></script>
 <script type="module" src="/web/three-scene.js?v=3"></script>
 </body>
 </html>
